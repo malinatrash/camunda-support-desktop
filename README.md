@@ -25,7 +25,7 @@ Camunda Cockpit is built for administration. Support engineers need something el
 
 - **Overview.** Live metric cards with an hourly incident sparkline, incidents of the last 24 hours grouped by activity and error signature, waiting and stuck instances, processes with every deployed version.
 - **Instance view.** BPMN diagram with completed, active and failed activities, zoom and pan; timeline from the History API; diagnostics with job and external task retries; variables with search and inline editing; metadata; suspend and activate; a Markdown report for tickets.
-- **Teleport.** Click an activity on the diagram to move the token there, with a reason and an explicit confirmation on production.
+- **Teleport.** Select an activity on the diagram and press “Teleport here” in the side panel to move the token there, with a reason and an explicit confirmation on production.
 - **Incidents.** Filter by period, process, type and text; groups by cause; chart by process; bulk retry.
 - **Search.** By business key, instance ID or any process variable, with a catalog of variable names per process.
 - **⌘K palette.** Find an instance from anywhere, jump between sections with ⌘1–3 and ⌘,.

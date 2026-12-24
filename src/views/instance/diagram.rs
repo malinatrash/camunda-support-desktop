@@ -25,7 +25,7 @@ impl InstanceView {
                     this.notice = Some(tr!("instance.notice.variable_updated", name = event.0));
                     this.reload(window, cx);
                 }),
-                cx.subscribe_in(&diagram, window, |this, _, event: &SelectNode, window, cx| this.select_node(event.0.clone(), window, cx)),
+                cx.subscribe(&diagram, |this, _, event: &SelectNode, cx| this.select_node(event.0.clone(), cx)),
             ];
             self.variables = Some(variables);
             self.diagram = Some(diagram);
@@ -55,12 +55,9 @@ impl InstanceView {
             .child(resizable_panel().size(px(360.)).size_range(px(280.)..px(640.)).child(self.render_side(details, cx)))
     }
 
-    fn select_node(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
-        let teleportable = self.details.as_ref().is_some_and(|details| details.diagram.teleport_targets().any(|node| node.id == id));
-        self.selected_node = Some(id.clone());
-        if teleportable && self.can_teleport() {
-            self.open_teleport(Some(id), window, cx);
-        }
+    // Клик по кубику только выделяет его, телепорт открывается кнопкой в боковой панели.
+    fn select_node(&mut self, id: String, cx: &mut Context<Self>) {
+        self.selected_node = Some(id);
         cx.notify();
     }
 }

@@ -60,12 +60,16 @@ impl Render for BpmnView {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseUpEvent, _, cx| {
-                    if !this.moved {
+                    // Нажатие на панели поверх схемы сюда не доходит, отпускание над кубиком клика не даёт.
+                    if this.drag.is_some() && !this.moved {
                         let id = this.node_at(event.position).map(|node| node.id.clone());
                         if let Some(id) = &id {
                             cx.emit(SelectNode(id.clone()));
                         }
-                        this.selected = id;
+                        this.selected = id.clone();
+                        if let Some(id) = id.filter(|id| this.source.is_openable(id)) {
+                            this.open_level(Some(id), cx);
+                        }
                     }
                     this.drag = None;
                     cx.notify();
@@ -86,6 +90,7 @@ impl Render for BpmnView {
                 )
                 .size_full(),
             )
+            .children(self.breadcrumbs(cx))
             .child(toolbar(zoom_label, cx))
     }
 }

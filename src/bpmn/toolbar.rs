@@ -16,6 +16,7 @@ pub fn toolbar(zoom_label: String, cx: &mut Context<BpmnView>) -> impl IntoEleme
         .border_1()
         .border_color(cx.theme().border)
         .bg(cx.theme().popover)
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(Button::new("zoom-out").icon(IconName::Minus).ghost().xsmall().on_click(cx.listener(|this, _, _, cx| {
             let center = this.center_of();
             this.zoom_at(0.8, center, cx)

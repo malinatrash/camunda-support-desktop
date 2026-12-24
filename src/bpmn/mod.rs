@@ -1,9 +1,11 @@
+mod breadcrumbs;
 mod camera;
 mod containers;
 mod edges;
 mod grid;
 mod kind;
 mod labels;
+mod levels;
 mod markers;
 mod nodes;
 mod paint;
@@ -32,13 +34,18 @@ pub struct Highlights {
     pub completed: HashSet<String>,
 }
 
+type Camera = (f32, Point<Pixels>);
+
 pub struct SelectNode(pub String);
 
 pub struct BpmnView {
+    source: BpmnDiagram,
+    plane: Option<String>,
     diagram: Arc<BpmnDiagram>,
+    cameras: HashMap<Option<String>, Camera>,
     highlights: Arc<Highlights>,
     selected: Option<String>,
-    transform: Option<(f32, Point<Pixels>)>,
+    transform: Option<Camera>,
     viewport: Rc<Cell<Bounds<Pixels>>>,
     labels: Rc<LabelCache>,
     drag: Option<(Point<Pixels>, Point<Pixels>)>,
@@ -50,8 +57,11 @@ impl EventEmitter<SelectNode> for BpmnView {}
 impl BpmnView {
     pub fn new(diagram: BpmnDiagram, highlights: Highlights) -> Self {
         Self {
-            diagram: Arc::new(diagram),
-            highlights: Arc::new(highlights),
+            diagram: Arc::new(diagram.level(None)),
+            highlights: Arc::new(highlights.rolled_up(&diagram)),
+            source: diagram,
+            plane: None,
+            cameras: HashMap::new(),
             selected: None,
             transform: None,
             viewport: Rc::new(Cell::new(Bounds::default())),
@@ -61,14 +71,17 @@ impl BpmnView {
         }
     }
 
-    // Новые подсветки после обновления заявки без сброса зума и сдвига.
+    // Новые подсветки после обновления заявки без сброса уровня, зума и сдвига.
     pub fn update(&mut self, diagram: &BpmnDiagram, highlights: Highlights, cx: &mut Context<Self>) {
-        if *self.diagram != *diagram {
-            self.diagram = Arc::new(diagram.clone());
+        if self.source != *diagram {
+            self.source = diagram.clone();
+            self.plane = self.plane.take().filter(|plane| diagram.is_openable(plane));
+            self.diagram = Arc::new(diagram.level(self.plane.as_deref()));
             self.labels.borrow_mut().clear();
+            self.cameras.clear();
             self.transform = None;
         }
-        self.highlights = Arc::new(highlights);
+        self.highlights = Arc::new(highlights.rolled_up(diagram));
         cx.notify();
     }
 }

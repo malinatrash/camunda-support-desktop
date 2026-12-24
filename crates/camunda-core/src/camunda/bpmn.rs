@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use roxmltree::{Document, Node};
 
@@ -13,6 +13,12 @@ pub fn parse_bpmn(xml: &str) -> Result<BpmnDiagram, String> {
     let elements: Vec<Node> = document.descendants().filter(Node::is_element).collect();
     let semantic_by_id: HashMap<&str, Node> =
         elements.iter().filter_map(|element| non_blank(element.attribute("id")).map(|id| (id, *element))).collect();
+    let collapsed: HashSet<&str> = elements
+        .iter()
+        .filter(|element| element.tag_name().name() == "BPMNShape" && element.attribute("isExpanded") != Some("true"))
+        .filter_map(|shape| non_blank(shape.attribute("bpmnElement")))
+        .filter(|id| semantic_by_id.get(id).is_some_and(is_subprocess))
+        .collect();
 
     let nodes = elements
         .iter()
@@ -37,6 +43,7 @@ pub fn parse_bpmn(xml: &str) -> Result<BpmnDiagram, String> {
                 loop_marker: semantic.and_then(loop_marker),
                 expanded: shape.attribute("isExpanded") == Some("true"),
                 triggered_by_event: semantic.is_some_and(|semantic| semantic.attribute("triggeredByEvent") == Some("true")),
+                plane: semantic.and_then(|semantic| enclosing_plane(semantic, &collapsed)),
             })
         })
         .collect();
@@ -56,11 +63,21 @@ pub fn parse_bpmn(xml: &str) -> Result<BpmnDiagram, String> {
                     .filter(|child| child.is_element() && child.tag_name().name() == "waypoint")
                     .map(|waypoint| BpmnPoint { x: float_attribute(&waypoint, "x"), y: float_attribute(&waypoint, "y") })
                     .collect(),
+                plane: semantic.and_then(|semantic| enclosing_plane(semantic, &collapsed)),
             })
         })
         .collect();
 
     Ok(BpmnDiagram { nodes, edges })
+}
+
+fn is_subprocess(semantic: &Node) -> bool {
+    matches!(semantic.tag_name().name(), "subProcess" | "transaction" | "adHocSubProcess")
+}
+
+// Ближайший свёрнутый подпроцесс, внутри которого лежит элемент.
+fn enclosing_plane(semantic: &Node, collapsed: &HashSet<&str>) -> Option<String> {
+    semantic.ancestors().skip(1).filter_map(|ancestor| ancestor.attribute("id")).find(|id| collapsed.contains(id)).map(str::to_string)
 }
 
 // «timer», «message», «error» и т. д. из первого *EventDefinition события.
@@ -189,6 +206,41 @@ mod tests {
         let targets: Vec<&str> = diagram.teleport_targets().map(|node| node.id.as_str()).collect();
         assert_eq!(targets, vec!["Activity_1gooqz2", "Activity_1xqooxf", "Activity_0soegtg", "Activity_approve"]);
         assert!(diagram.edges.iter().all(|edge| edge.source_ref.is_some() && edge.target_ref.is_some()));
+    }
+
+    #[test]
+    fn collapsed_subprocess_content_lives_on_its_own_level() {
+        let diagram = parse_bpmn(DRZI).expect("диаграмма drzi");
+        let ids = |plane| diagram.level(plane).nodes.into_iter().map(|node| node.id).collect::<Vec<_>>();
+        assert_eq!(ids(None), vec!["StartEvent_root", "Activity_1gooqz2", "Activity_1xqooxf", "EndEvent_root"]);
+        assert_eq!(ids(Some("Activity_1gooqz2")), vec!["StartEvent_prepare", "Activity_0soegtg", "EndEvent_prepare"]);
+        assert_eq!(diagram.level(None).edges.len(), 3);
+        assert_eq!(diagram.level(Some("Activity_1xqooxf")).edges.len(), 2);
+        assert!(diagram.is_openable("Activity_1gooqz2") && !diagram.is_openable("Activity_0soegtg"));
+    }
+
+    #[test]
+    fn nested_levels_skip_expanded_subprocesses() {
+        let diagram = parse_bpmn(
+            r#"<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC">
+  <process id="Process_1">
+    <subProcess id="Outer"><subProcess id="Expanded"><subProcess id="Inner"><task id="Deep" /></subProcess></subProcess></subProcess>
+    <subProcess id="Hollow" />
+  </process>
+  <bpmndi:BPMNDiagram><bpmndi:BPMNPlane bpmnElement="Process_1">
+    <bpmndi:BPMNShape bpmnElement="Outer"><dc:Bounds x="0" y="0" width="100" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape bpmnElement="Hollow"><dc:Bounds x="200" y="0" width="100" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape bpmnElement="Expanded" isExpanded="true"><dc:Bounds x="0" y="0" width="300" height="200" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape bpmnElement="Inner" isExpanded="false"><dc:Bounds x="50" y="50" width="100" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape bpmnElement="Deep"><dc:Bounds x="0" y="0" width="100" height="80" /></bpmndi:BPMNShape>
+  </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+</definitions>"#,
+        )
+        .expect("диаграмма");
+        let plane = |id| diagram.node(id).and_then(|node| node.plane.as_deref());
+        assert_eq!((plane("Outer"), plane("Expanded"), plane("Inner"), plane("Deep")), (None, Some("Outer"), Some("Outer"), Some("Inner")));
+        assert_eq!(diagram.trail(plane("Deep")).iter().map(|node| node.id.as_str()).collect::<Vec<_>>(), vec!["Outer", "Inner"]);
+        assert!(!diagram.is_openable("Hollow") && !diagram.is_openable("Expanded"));
     }
 
     #[test]

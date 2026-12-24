@@ -178,7 +178,7 @@ pub fn paint_task(node: &BpmnNode, rect: Bounds<Pixels>, ink: &Ink, window: &mut
             LoopMarker::Standard => loop_marker,
         });
     }
-    if matches!(node.node_type.as_str(), "subProcess" | "callActivity" | "transaction") && !node.expanded {
+    if matches!(node.node_type.as_str(), "subProcess" | "callActivity" | "transaction" | "adHocSubProcess") && !node.expanded {
         markers.push(collapsed_marker);
     }
     let unit = 6. * ink.zoom;

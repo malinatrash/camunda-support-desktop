@@ -152,6 +152,9 @@ model.no_message:
 model.no_activity:
   en: No activity
   ru: Без кубика
+bpmn.root:
+  en: Whole process
+  ru: Весь процесс
 bpmn.fit:
   en: Fit
   ru: По размеру
